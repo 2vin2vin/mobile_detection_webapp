@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>STAL Research - Raspberry Pi Network & Camera Monitor</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            height: 100vh; overflow: hidden;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        /* UPDATED: Navbar with embedded toggle */
+        .navbar {
+            background: rgba(0,0,0,0.95);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 20px rgba(0,0,0,0.4);
+            position: relative;
+            z-index: 1000;
+        }
+        .logo { 
+            font-size: 1.8rem; 
+            font-weight: bold; 
+            color: #fff; 
+            text-shadow: 0 0 10px rgba(255,255,255,0.5); 
+        }
+        
+        /* Toggle embedded in navbar */
+        .mode-toggle-container {
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+            background: rgba(255,255,255,0.1);
+            padding: 0.7rem 1.2rem;
+            border-radius: 25px;
+            backdrop-filter: blur(10px);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .mode-toggle-container:hover {
+            background: rgba(255,255,255,0.2);
+            transform: scale(1.05);
+        }
+        .mode-label {
+            color: white;
+            font-weight: 600;
+            font-size: 0.95rem;
+            user-select: none;
+        }
+        .toggle-switch {
+            position: relative; width: 50px; height: 28px; background: #555;
+            border-radius: 28px; cursor: pointer; transition: 0.3s;
+        }
+        .toggle-switch.active { background: #4CAF50; }
+        .toggle-slider {
+            position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
+            background: white; border-radius: 50%; transition: 0.3s;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+        .toggle-switch.active .toggle-slider { transform: translateX(22px); }
+        
+        .main-container {
+            display: flex; height: calc(100vh - 80px); position: relative;
+        }
+        .panel { 
+            flex: 1; display: flex; flex-direction: column; transition: all 0.5s ease; 
+        }
+        .panel-left { background: rgba(255,255,255,0.95); border-right: 2px solid #ddd; }
+        .panel-right { background: rgba(0,0,0,0.9); color: white; }
+        .panel-header {
+            padding: 1.5rem; text-align: center; font-size: 1.2rem; font-weight: bold;
+            border-bottom: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.1);
+        }
+        .content { 
+            flex: 1; padding: 2rem; overflow-y: auto; 
+            display: flex; flex-direction: column; align-items: center; justify-content: center; 
+        }
+        .controls { 
+            display: flex; flex-direction: column; gap: 1rem; width: 100%; max-width: 300px; 
+        }
+        .btn {
+            padding: 1rem 2rem; border: none; border-radius: 10px; font-size: 1.1rem;
+            font-weight: bold; cursor: pointer; transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .btn-primary { background: linear-gradient(45deg, #667eea, #764ba2); color: white; }
+        .btn-primary:hover:not(:disabled) { 
+            transform: translateY(-2px); box-shadow: 0 6px 20px rgba(102,126,234,0.4); 
+        }
+        .btn-secondary { background: #f44336; color: white; }
+        .btn-secondary:hover:not(:disabled) { background: #da190b; }
+        .btn:disabled, select:disabled { opacity: 0.5; cursor: not-allowed; }
+        select {
+            padding: 1rem; font-size: 1.1rem; border: 2px solid #ddd; border-radius: 10px;
+            background: white; width: 100%;
+        }
+        #networks {
+            width: 100%; max-height: 400px; overflow-y: auto; background: white;
+            border-radius: 10px; padding: 1rem; margin-top: 1rem;
+        }
+        .network-item {
+            padding: 0.8rem; border-bottom: 1px solid #eee;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .network-item:last-child { border-bottom: none; }
+        #cameraVideo {
+            width: 100%; height: 100%; object-fit: contain; background: #000;
+            border-radius: 10px;
+        }
+        .status { text-align: center; padding: 1rem; font-weight: bold; margin-top: 1rem; }
+        .status.connected { color: #4CAF50; }
+        .status.disconnected { color: #f44336; }
+        .footer {
+            background: rgba(0,0,0,0.9); color: white; text-align: center;
+            padding: 1rem; font-size: 0.9rem;
+        }
+        @media (max-width: 768px) {
+            .navbar { padding: 1rem; }
+            .mode-toggle-container { padding: 0.5rem 1rem; }
+            .toggle-switch { width: 45px; height: 25px; }
+            .toggle-slider { width: 19px; height: 19px; top: 3px; left: 3px; }
+            .toggle-switch.active .toggle-slider { transform: translateX(20px); }
+            .main-container { flex-direction: column; }
+            .panel { height: 50vh; }
+            .content { padding: 1rem; }
+        }
+    </style>
+</head>
+<body>
+    <!-- UPDATED: Navbar with embedded toggle switch -->
+    <nav class="navbar">
+        <div class="logo">STAL Research</div>
+        <div class="mode-toggle-container" id="modeToggle">
+            <span class="mode-label" id="toggleLabel">📡 Networks</span>
+            <div class="toggle-switch" id="toggleSwitch">
+                <div class="toggle-slider"></div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="main-container">
+        <div class="panel panel-left" id="networksPanel">
+            <div class="panel-header">📡 Available Networks</div>
+            <div class="content">
+                <div class="controls">
+                    <select id="networkSelect">
+                        <option value=1>Fast </option>
+                        <option value=2>Medium </option>
+                        <option value=3>Slow </option>
+                    </select>
+                    <button class="btn btn-primary" id="connectBtn">Scan</button>
+                </div>
+
+                <div id="status" class="status disconnected">Disconnected</div>
+            </div>
+        </div>
+       
+<div class="panel panel-right" id="cameraPanel">
+    <div class="panel-header">📷 Live Camera Stream</div>
+    <div class="content">
+        <!-- Changed <video> to <img> for MJPEG support -->
+        <img id="cameraVideo" alt="Thermal Stream" style="width:auto; height:auto;" />
+        <div class="controls">
+            <button class="btn btn-primary" id="startStream">▶️ Start Stream</button>
+            <button class="btn btn-secondary" id="stopStream" disabled>⏹️ Stop Stream</button>
+        </div>
+    </div>
+</div>
+
+    </div>
+
+    <footer class="footer">
+        Designed & Developed by STAL Research Private Limited
+    </footer>
+
+    <script>
+        // Configuration
+        const API_BASE = 'http://localhost:8000';
+        const NETWORKS_URL = `${API_BASE}/api/networks`;
+        const CONNECT_URL = `${API_BASE}/api/connect`;
+        const RTSP_URL = 'rtsp://192.168.1.70:8554/stream';
+        
+        let currentMode = 'networks';
+
+        const elements = {
+            modeToggle: document.getElementById('modeToggle'),
+            toggleLabel: document.getElementById('toggleLabel'),
+            toggleSwitch: document.getElementById('toggleSwitch'),
+            networksPanel: document.getElementById('networksPanel'),
+            cameraPanel: document.getElementById('cameraPanel'),
+            networkSelect: document.getElementById('networkSelect'),
+            connectBtn: document.getElementById('connectBtn'),
+            networks: document.getElementById('networks'),
+            status: document.getElementById('status'),
+            cameraVideo: document.getElementById('cameraVideo'),
+            startStream: document.getElementById('startStream'),
+            stopStream: document.getElementById('stopStream')
+        };
+
+        // Toggle functionality - click anywhere on toggle container
+        elements.modeToggle.addEventListener('click', toggleMode);
+
+        function toggleMode() {
+
+            currentMode = currentMode === 'networks' ? 'camera' : 'networks';
+            updateMode();
+            fetch(API_BASE+'/mode', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                mode: currentMode
+            })
+            });
+
+        }
+
+        function updateMode() {
+            if (currentMode === 'networks') {
+                elements.networksPanel.style.display = 'flex';
+                elements.cameraPanel.style.display = 'none';
+                elements.toggleLabel.textContent = '📹 Camera';
+                elements.toggleSwitch.classList.remove('active');
+                elements.networkSelect.disabled = false;
+                elements.connectBtn.disabled = false;
+                
+                const statusEl = document.getElementById('status');
+                statusEl.textContent = 'Disconnected';
+                statusEl.classList.remove('connected', 'scanning');
+                statusEl.classList.add('disconnected');
+            } else {
+                elements.networksPanel.style.display = 'none';
+                elements.cameraPanel.style.display = 'flex';
+                elements.toggleLabel.textContent = '📡 Networks';
+                elements.toggleSwitch.classList.add('active');
+                elements.networkSelect.disabled = true;
+                elements.connectBtn.disabled = true;
+            }
+        }
+
+        // Network functions (unchanged)
+        async function loadNetworks() {
+            try {
+                const response = await fetch(API_BASE+'/action', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    mode: currentMode,
+                    action: networkSelect.value
+                })
+                });
+                console.log("clicked network");
+  //              const data = await response.json();
+//                console.log("Device detected:",data);
+//                const response = await fetch(NETWORKS_URL);
+  //              if (!response.ok) throw new Error('API unavailable');
+                const networks = await response.json();
+console.log("net:",networks);
+            } catch (error) {
+console.log('error');
+            }
+        }
+
+let scanInterval = null;
+
+function pollScanStatus() {
+
+    // Prevent multiple intervals
+    if (scanInterval) {
+        clearInterval(scanInterval);
+    }
+
+    scanInterval = setInterval(async () => {
+        try {
+            const res = await fetch(API_BASE + "/scan_status");
+            const data = await res.json();
+
+            if (!data.running) {
+
+                clearInterval(scanInterval);
+
+                if (data.result) {
+                    elements.status.textContent = data.result;
+
+                    if (data.result.includes("Found")) {
+                        elements.status.classList.add("connected");
+                        elements.status.classList.remove("disconnected");
+                    } else {
+                        elements.status.classList.add("disconnected");
+                        elements.status.classList.remove("connected");
+                    }
+                } else {
+                    elements.status.textContent = "Stopped";
+                    elements.status.classList.add("disconnected");
+                }
+            }
+
+        } catch (err) {
+            console.error("Polling error:", err);
+        }
+    }, 2000); // every 2 seconds
+}
+
+
+async function loadNetworks() {
+    try {
+        // Show scanning immediately
+        elements.status.textContent = "Scanning...";
+        elements.status.classList.remove("connected", "disconnected");
+
+        const response = await fetch(API_BASE + '/action', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                mode: currentMode,
+                action: elements.networkSelect.value
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error('Failed to start scan');
+        }
+
+        // Start polling for result
+        pollScanStatus();
+
+    } catch (error) {
+        console.error(error);
+        elements.status.textContent = "Error starting scan";
+        elements.status.classList.add("disconnected");
+    }
+}
+
+
+
+
+        elements.connectBtn.addEventListener('click', async () => {
+            loadNetworks();
+        });
+
+        elements.startStream.addEventListener('click', async () => {
+    elements.cameraVideo.src = API_BASE+'/thermal_feed?_t=' + Date.now();
+
+    elements.startStream.disabled = true;
+    elements.stopStream.disabled = false;
+
+    try {
+        const res = await fetch(API_BASE + '/thermal/start', { method: 'POST' });
+        const data = await res.json();
+
+        if (!data.success) {
+            alert("Camera Not Connected");
+            return;   // 🚨 STOP HERE
+        }
+
+        // Only start stream if camera is available
+        elements.cameraVideo.src = API_BASE + '/thermal_feed?_t=' + Date.now();
+        elements.startStream.disabled = true;
+        elements.stopStream.disabled = false;
+
+    } catch (err) {
+        alert("Error connecting to camera");
+        console.error(err);
+    }
+});
+
+
+elements.stopStream.addEventListener('click', () => {
+    elements.cameraVideo.src = '';
+
+    elements.startStream.disabled = false;
+    elements.stopStream.disabled = true;
+
+    fetch('http://localhost:8000/thermal/stop', { method: 'POST' })
+        .then(res => res.json())
+        .then(data => console.log('Camera stopped'));
+});
+
+
+        // Initialize
+        // loadNetworks();
+        updateMode();
+    </script>
+</body>
+</html>

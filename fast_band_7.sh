@@ -1,0 +1,1 @@
+CellSearch --freq-start 2500e6 --bandwidth 1e6 --freq-end 2570e6
