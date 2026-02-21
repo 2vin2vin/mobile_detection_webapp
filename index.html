@@ -205,7 +205,32 @@
         // Toggle functionality - click anywhere on toggle container
         elements.modeToggle.addEventListener('click', toggleMode);
 
+        function stopCameraUI() {
+            // Clear stream
+            elements.cameraVideo.src = '';
+
+            // Reset buttons
+            elements.startStream.disabled = false;
+            elements.stopStream.disabled = true;
+
+            // Tell backend to stop camera
+            fetch(API_BASE + '/thermal/stop', { method: 'POST' })
+                .then(res => res.json())
+                .then(data => console.log('Camera stopped due to mode switch'))
+                .catch(err => console.error(err));
+        }
+
+
         function toggleMode() {
+            if (currentMode === 'camera') {
+                stopCameraUI();  // 👈 Reset UI + stop backend
+            }
+            
+            if (scanInterval) {
+                clearInterval(scanInterval);
+                scanInterval = null;
+            }
+
 
             currentMode = currentMode === 'networks' ? 'camera' : 'networks';
             updateMode();
@@ -239,6 +264,10 @@
                 elements.toggleSwitch.classList.add('active');
                 elements.networkSelect.disabled = true;
                 elements.connectBtn.disabled = true;
+                
+                elements.startStream.disabled = false;
+                elements.stopStream.disabled = true;
+                elements.cameraVideo.src = '';
             }
         }
 

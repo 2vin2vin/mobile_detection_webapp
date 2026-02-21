@@ -104,6 +104,7 @@ def network_worker(full_list):
 
       #  print("Running:", script)
         output = run_network_script(script)
+        last = script.split('_')[-1][:-3]
 
         if network_stop_flag:
             print("Scan stopped during:", script)
@@ -111,8 +112,9 @@ def network_worker(full_list):
 
         # Check detection
         for line in output:
+            #print(line)
             if "Detected" in line:
-                network_result = f"Device Found in {script}"
+                network_result = f"Device Found in band {last}"
                 network_running = False
                 return
             elif "HACKRF device not FOUND!" in line:
@@ -214,10 +216,10 @@ async def mode_change(request: Request):
     mode = data.get("mode")
     #print(mode)
     kill_network_script()
-    try:
-        stop_camera()
-    except:
-        pass
+    #try:
+    stop_camera()
+    #except:
+     #   pass
 
    # print("kill networks and camera")
 
